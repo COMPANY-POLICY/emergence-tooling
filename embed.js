@@ -2,7 +2,8 @@
 //
 // The tool is a React app; this script runs before it and leaves its code
 // alone. It changes the page around it:
-//  - the work fills the frame; the controls are a small card over it
+//  - each piece shows whole, centred in the frame; the controls are a small
+//    card over it
 //  - a bar at the foot picks the piece (the core brand, then each vertical)
 //    and plays or pauses
 //  - each piece grows by itself, holds, changes colours and grows again
@@ -79,12 +80,6 @@
   const ready = () => $(".mode-rail__tool-controls .specimen-tree__group") && $(CANVAS);
   const wait = setInterval(() => { if (ready()) { clearInterval(wait); start(); } }, 50);
 
-  // React keeps the value of its inputs; set it the way typing would
-  const setInput = (el, v) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v));
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-
   /* fewer controls */
   // The canvas size, uploads, export and play rows are the embed's to run.
   const trim = () => {
@@ -95,26 +90,6 @@
         g.matches(".specimen-tree__actions") || /^[\d,]+ of [\d,]+ roads$/.test(g.textContent.trim());
       g.classList.toggle("emb-off", off);
     }
-  };
-
-  /* the work fills the frame: the canvas is made the frame's shape */
-  let sizing = false;
-  const fit = () => {
-    const [w, h] = $$(".aspect-size__custom input");
-    const c = $(CANVAS);
-    if (!w || !h || !c || sizing) return;
-    if (Math.abs(c.width / c.height - innerWidth / innerHeight) < 0.01) return;
-    // the frame's shape at a size the tool takes (320 to 4096 a side)
-    const s = Math.min(4096 / innerWidth, 4096 / innerHeight, Math.max(1080 / innerWidth, 1080 / innerHeight));
-    const W = Math.max(320, Math.round(innerWidth * s)), H = Math.max(320, Math.round(innerHeight * s));
-    sizing = true;
-    setInput(w, W);
-    setInput(h, H);
-    // the tool takes the new size on Enter, once it has both numbers
-    setTimeout(() => {
-      h.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-      setTimeout(() => { sizing = false; }, 100);
-    }, 50);
   };
 
   /* ---------- colours ---------- */
@@ -156,6 +131,8 @@
     veil.width = Math.round(innerWidth * dpr);
     veil.height = Math.round(innerHeight * dpr);
     const g = veil.getContext("2d");
+    g.fillStyle = getComputedStyle(document.body).backgroundColor; // the frame around it
+    g.fillRect(0, 0, veil.width, veil.height);
     const b = c.getBoundingClientRect();
     g.drawImage(c, b.left * dpr, b.top * dpr, b.width * dpr, b.height * dpr);
     Object.assign(veil.style, { transition: "none", opacity: "1", display: "block" });
@@ -181,8 +158,15 @@
     if (b && !growing()) b.click();
     phase = "growing";
   };
+  // the frame around the piece takes its background colour
+  const frame = () => {
+    const bg = colourOf("Background");
+    if (bg) document.documentElement.style.setProperty("--emb-bg", bg);
+  };
   const tick = () => {
-    if (paused || !ready()) return;
+    if (!ready()) return;
+    frame();
+    if (paused) return;
     if (phase === "start") {
       own = { bg: rgbHex(colourOf("Background")), ink: rgbHex(colourOf("Stroke Color")) };
       round = 0;
@@ -287,7 +271,6 @@
     let lastCanvas = null;
     new MutationObserver(() => {
       trim();
-      fit();
       const c = $(CANVAS);
       if (c && c !== lastCanvas) { lastCanvas = c; phase = "start"; }
     }).observe($(".app-shell"), { childList: true, subtree: true });
@@ -295,9 +278,7 @@
     document.addEventListener("click", (e) => {
       if (e.isTrusted && e.target.closest?.(".palette-row__menu")) cycling = false;
     }, true);
-    addEventListener("resize", () => { clearTimeout(fit.t); fit.t = setTimeout(fit, 200); });
     trim();
-    fit();
     mark();
     if (current !== "core") open(current);
     setInterval(tick, 100);
