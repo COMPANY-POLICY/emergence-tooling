@@ -90,6 +90,10 @@
         g.matches(".specimen-tree__actions") || /^[\d,]+ of [\d,]+ roads$/.test(g.textContent.trim());
       g.classList.toggle("emb-off", off);
     }
+    // the first one left starts the card: no divider above it
+    const first = $$(".mode-rail__tool-controls > :not(.emb-off)")[0];
+    for (const g of $$(".mode-rail__tool-controls > .emb-first")) if (g !== first) g.classList.remove("emb-first");
+    if (first && !first.classList.contains("emb-first")) first.classList.add("emb-first");
   };
 
   /* ---------- colours ---------- */

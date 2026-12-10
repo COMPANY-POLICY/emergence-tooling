@@ -38,13 +38,18 @@ body.emb-closed .mode-rail { display: none !important; }
 .emb-off { display: none !important; }
 
 /* close (in the card) and open (in its place) */
-#embHide { position: absolute; top: 8px; right: 8px; z-index: 1; width: 24px; height: 24px; padding: 0;
+#embHide { position: absolute; top: 12px; right: 10px; z-index: 1; width: 24px; height: 24px; padding: 0;
   border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 16px; line-height: 1;
   cursor: pointer; opacity: .55; }
 #embHide:hover { opacity: 1; }
 .mode-rail__panel { position: relative; }
-.mode-rail__tool-controls > :first-child:not(.emb-off),
-.mode-rail__tool-controls > .emb-off + :not(.emb-off) { padding-right: 28px; }
+/* the card starts straight on the first control, with no lines above it */
+.mode-rail__tool-controls { border-top: 0 !important; padding-top: 0 !important; margin-top: 0 !important; }
+.mode-rail__tool-controls > .emb-first { border-top: 0 !important; padding-top: 0 !important;
+  margin-top: 0 !important; padding-right: 28px; }
+/* no scrollbar beside the card (it still scrolls on a short screen) */
+.mode-rail, .mode-rail__panel { scrollbar-width: none; }
+.mode-rail::-webkit-scrollbar, .mode-rail__panel::-webkit-scrollbar { display: none; }
 #embShow { position: fixed; top: 16px; right: 16px; z-index: 5; display: none; padding: 8px 14px;
   border: 1px solid rgba(0, 0, 0, .12); border-radius: 999px; background: #fff; color: inherit;
   font: inherit; font-size: 12px; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .12); }
