@@ -4,10 +4,10 @@ The Emergence tooling, set up to sit in a case study page: the work fills the
 frame, a few controls sit in a card over it, and a bar at the foot switches
 between the pieces and plays or pauses.
 
-Live at https://copolicy.github.io/emergence-embed/ — to embed it:
+Live at https://company-policy.github.io/emergence-tooling/ — to embed it:
 
 ```html
-<iframe src="https://copolicy.github.io/emergence-embed/" width="100%" height="720"
+<iframe src="https://company-policy.github.io/emergence-tooling/" width="100%" height="720"
   style="border:0" loading="lazy" title="Emergence"></iframe>
 ```
 
