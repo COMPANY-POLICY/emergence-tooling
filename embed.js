@@ -2,8 +2,8 @@
 //
 // The tool is a React app; this script runs before it and leaves its code
 // alone. It changes the page around it:
-//  - each piece shows whole, centred in the frame; the controls are a small
-//    card over it
+//  - each piece fills the frame, drawn in the window's shape; the controls
+//    are a small card over it
 //  - a bar at the foot picks the piece (the core brand, then each vertical)
 //    and plays or pauses
 //  - each piece grows by itself, holds, changes colours and grows again
@@ -97,6 +97,34 @@
     const first = $$(".mode-rail__tool-controls > :not(.emb-off)")[0];
     for (const g of $$(".mode-rail__tool-controls > .emb-first")) if (g !== first) g.classList.remove("emb-first");
     if (first && !first.classList.contains("emb-first")) first.classList.add("emb-first");
+  };
+
+  /* the work fills the window, drawn in the window's shape: the short side
+     keeps the tool's own 1080, so the lines keep their weight and a wider or
+     taller window shows more of the piece rather than a closer view */
+  // React keeps the value of its inputs; set it the way typing would
+  const setInput = (el, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, String(v));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  let sizing = false;
+  const fit = () => {
+    const [w, h] = $$(".aspect-size__custom input");
+    if (!w || !h || sizing) return;
+    const s = 1080 / Math.min(innerWidth, innerHeight);
+    const W = Math.min(4096, Math.max(320, Math.round(innerWidth * s)));
+    const H = Math.min(4096, Math.max(320, Math.round(innerHeight * s)));
+    if (+w.value === W && +h.value === H) return;
+    sizing = true;
+    setInput(w, W);
+    setInput(h, H);
+    // the tool takes the new size on Enter, once it has both numbers
+    setTimeout(() => {
+      h.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      setTimeout(() => { sizing = false; }, 100);
+      // the map keeps its zoom: frame the roads to the new shape
+      setTimeout(() => byText(".specimen-tree__canvas-wrap button", "Fit")?.click(), 400);
+    }, 50);
   };
 
   /* ---------- colours ---------- */
@@ -317,7 +345,9 @@
   show.textContent = "Controls";
   hide.addEventListener("click", () => document.body.classList.add("emb-closed"));
   show.addEventListener("click", () => document.body.classList.remove("emb-closed"));
-  if (q.get("panel") === "closed") document.body.classList.add("emb-closed");
+  // closed to start with when asked, and on a phone, where it would cover the work
+  if (q.get("panel") === "closed" || (q.get("panel") !== "open" && innerWidth < 640))
+    document.body.classList.add("emb-closed");
 
   /* ---------- start ---------- */
   function start() {
@@ -329,7 +359,7 @@
     new MutationObserver(() => {
       trim();
       const c = $(CANVAS);
-      if (c && c !== lastCanvas) { lastCanvas = c; phase = "start"; }
+      if (c && c !== lastCanvas) { lastCanvas = c; phase = "start"; fit(); }
     }).observe($(".app-shell"), { childList: true, subtree: true });
     // hand-picked colours stay
     document.addEventListener("click", (e) => {
@@ -338,6 +368,12 @@
     trim();
     mark();
     if (current !== "core") open(current);
+    fit();
+    // a new window shape: redrawn to it, growing again from the start
+    addEventListener("resize", () => {
+      clearTimeout(fit.t);
+      fit.t = setTimeout(() => { fit(); phase = "start"; }, 300);
+    });
     setInterval(tick, 100);
   }
 })();

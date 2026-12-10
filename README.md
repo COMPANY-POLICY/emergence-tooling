@@ -14,7 +14,8 @@ Live at https://company-policy.github.io/emergence-tooling/ — to embed it:
 - `?piece=` opens on a piece: `core`, `healthcare`, `supply-chain`,
   `automotive`, `fintech`, `financial-services`, `telecom`, `education`,
   `infrastructure`.
-- `?panel=closed` starts with the controls hidden.
+- `?panel=closed` starts with the controls hidden (they start hidden on a phone
+  anyway; `?panel=open` shows them there too).
 
 ## What it does
 
@@ -23,8 +24,8 @@ Live at https://company-policy.github.io/emergence-tooling/ — to embed it:
   gold on dark green. Picking a colour by hand stops the cycle.
 - Pause stops the growth where it is; play carries on from there.
 - The controls are the piece's own sliders and colours. Canvas size, uploads,
-  export and the tool's play buttons are hidden. Each piece shows whole,
-  centred, with its background colour filling the frame around it.
+  export and the tool's play buttons are hidden. Each piece fills the window,
+  drawn in the window's own shape, and redraws when the window changes.
 
 ## How it's made
 

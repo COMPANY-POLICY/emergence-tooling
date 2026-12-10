@@ -1,4 +1,4 @@
-/* Emergence, laid out for a case study page: each piece sits whole in the frame, a few
+/* Emergence, laid out for a case study page: each piece fills the frame, a few
    controls sit in a card over it (top right), and a bar at the foot switches
    between the pieces and plays or pauses the growth. Loaded after the tool's
    own styles, so these win where they meet. */
@@ -15,15 +15,17 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
   width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important;
   padding: 0 !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important;
   box-shadow: none !important; background: transparent !important; aspect-ratio: auto !important; }
-/* each piece whole, on its own canvas, centred in the frame above the bar */
-.specimen-tree__canvas, .app-main canvas { position: absolute !important; left: 50% !important;
-  top: calc((100vh - 76px) / 2) !important; transform: translate(-50%, -50%) !important;
-  width: auto !important; height: auto !important;
-  max-width: calc(100vw - 48px) !important; max-height: calc(100vh - 76px - 48px) !important;
+/* each piece fills the window, drawn in the window's own shape (embed.js
+   sets the canvas to it); contain keeps it true while a new size is drawn */
+.specimen-tree__canvas, .app-main canvas { position: absolute !important; inset: 0 !important;
+  transform: none !important; width: 100% !important; height: 100% !important;
+  max-width: none !important; max-height: none !important; object-fit: contain;
   border: 0 !important; border-radius: 0 !important; box-shadow: none !important; aspect-ratio: auto !important; }
 /* the frame around it in the piece's background colour */
 html, body, .app-shell, .app-body, .app-main { background: var(--emb-bg, #f8f5ec) !important; }
 .canvas-fs-btn { display: none !important; }
+/* the map's zoom buttons: the embed frames the map itself */
+.specimen-tree__canvas-wrap > div:has(> button[aria-label="Zoom in"]) { display: none !important; }
 
 /* the controls: a card over the work, top right */
 .mode-rail { position: fixed !important; top: 16px !important; right: 16px !important; left: auto !important;
@@ -93,3 +95,14 @@ body.emb-closed #embShow { display: block; }
 /* the colour change between rounds: a picture of the old frame, fading out */
 #embVeil { position: fixed; inset: 0; z-index: 4; width: 100vw; height: 100vh; pointer-events: none;
   display: none; }
+
+/* fits any width: the bar's buttons shrink to share the screen instead of
+   scrolling, and the card and its margins tighten on a small screen */
+#embSwitch { width: max-content; max-width: calc(100vw - 24px); overflow: hidden; }
+#embSwitch button { flex: 0 1 44px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
+.mode-rail { width: min(280px, calc(100vw - 24px)) !important; }
+@media (max-width: 640px) {
+  .mode-rail, #embShow { top: 12px !important; right: 12px !important; }
+  #embSwitch { bottom: 12px; gap: 4px; padding: 4px; border-radius: 12px; }
+  #embSwitch button { border-radius: 7px; }
+}
