@@ -98,11 +98,14 @@ body.emb-closed #embShow { display: block; }
 
 /* fits any width: the bar's buttons shrink to share the screen instead of
    scrolling, and the card and its margins tighten on a small screen */
-#embSwitch { width: max-content; max-width: calc(100vw - 24px); overflow: hidden; }
-#embSwitch button { flex: 0 1 44px; min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
+#embSwitch { max-width: none; overflow: visible;
+  /* ten buttons share what's left of the screen after the bar's own edges */
+  --b: min(44px, calc((100vw - 103px) / 10)); }
+#embSwitch button { width: var(--b); height: var(--b); }
 .mode-rail { width: min(280px, calc(100vw - 24px)) !important; }
 @media (max-width: 640px) {
   .mode-rail, #embShow { top: 12px !important; right: 12px !important; }
-  #embSwitch { bottom: 12px; gap: 4px; padding: 4px; border-radius: 12px; }
+  #embSwitch { bottom: 12px; gap: 4px; padding: 4px; border-radius: 12px;
+    --b: min(44px, calc((100vw - 79px) / 10)); }
   #embSwitch button { border-radius: 7px; }
 }

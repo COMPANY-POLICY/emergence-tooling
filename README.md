@@ -48,6 +48,9 @@ It downloads the published tool into `index.html` and `assets/`, adds the
 embed files, and stamps their links so browsers fetch the new ones. Then
 commit and push.
 
+Run it after changing `embed.js` or `embed.css` too: the new stamp is what
+makes browsers drop the old copies they have saved.
+
 ## Publishing
 
 In the repo on GitHub: Settings → Pages → Build and deployment → Source:
