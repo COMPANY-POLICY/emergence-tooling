@@ -46,7 +46,22 @@ body.emb-closed .mode-rail { display: none !important; }
 /* the card starts straight on the first control, with no lines above it */
 .mode-rail__tool-controls { border-top: 0 !important; padding-top: 0 !important; margin-top: 0 !important; }
 .mode-rail__tool-controls > .emb-first { border-top: 0 !important; padding-top: 0 !important;
-  margin-top: 0 !important; padding-right: 28px; }
+  margin-top: 0 !important; }
+
+/* the colours, at the top of the card with every option showing */
+.mode-rail__tool-controls .palette-row { display: none !important; }
+#embColours { display: flex; flex-direction: column; gap: 14px; padding-bottom: 14px; margin-bottom: 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, .1); }
+.emb-colour[hidden] { display: none; }
+.emb-colour__head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;
+  font-size: 13px; color: rgba(0, 0, 0, .55); }
+.emb-colour:first-child .emb-colour__head { padding-right: 28px; }
+.emb-colour__name { color: #0f3214; }
+.emb-colour__grid { display: grid; grid-template-columns: repeat(8, 22px); justify-content: space-between; row-gap: 8px; }
+.emb-colour__grid button { width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1px solid rgba(0, 0, 0, .14); transition: transform .12s ease; }
+.emb-colour__grid button:hover { transform: scale(1.12); }
+.emb-colour__grid button[aria-checked="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #0f3214; }
 /* no scrollbar beside the card (it still scrolls on a short screen) */
 .mode-rail, .mode-rail__panel { scrollbar-width: none; }
 .mode-rail::-webkit-scrollbar, .mode-rail__panel::-webkit-scrollbar { display: none; }

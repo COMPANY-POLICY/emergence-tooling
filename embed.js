@@ -87,7 +87,10 @@
       const title = $(".specimen-tree__group-title", g)?.textContent.trim();
       // the map's search, framing and road count too
       const off = ["Canvas", "Grow Around Image", "Location", "View"].includes(title) ||
-        g.matches(".specimen-tree__actions") || /^[\d,]+ of [\d,]+ roads$/.test(g.textContent.trim());
+        g.matches(".specimen-tree__actions") || /^[\d,]+ of [\d,]+ roads$/.test(g.textContent.trim()) ||
+        // the colours are shown at the top of the card instead (below)
+        (g.querySelector(".palette-row") &&
+          [...g.children].every((k) => k.matches(".palette-row, .specimen-tree__group-title")));
       g.classList.toggle("emb-off", off);
     }
     // the first one left starts the card: no divider above it
@@ -152,6 +155,55 @@
   };
   veil.addEventListener("transitionend", () => { if (veil.style.opacity === "0") veil.style.display = "none"; });
 
+  // the colours at the top of the card, every option showing: the tool's
+  // own colour pickers are hidden and these set them
+  const COLOURS = [
+    ["White", "#ffffff"], ["Cream", "#f8f5ec"], ["Pale Green", "#ebfadc"], ["Pale Brown", "#fcebd7"],
+    ["Light Gold", "#e5da8e"], ["Gold", "#c0b663"], ["Light Green", "#509137"], ["Light Brown", "#8a6b4b"],
+    ["Mid Green", "#195519"], ["Mid Brown", "#513727"], ["Text Green", "#0f3214"], ["Text Brown", "#371e14"],
+    ["Dark Green", "#00280e"], ["Light Gray", "#a6a6a6"], ["Dark Gray", "#595959"], ["Black", "#000000"],
+  ];
+  const colours = document.createElement("div");
+  colours.id = "embColours";
+  const swatchRows = {};
+  for (const [label, shown] of [["Stroke Color", "Stroke Color"], ["Background", "Background"]]) {
+    const row = document.createElement("div");
+    row.className = "emb-colour";
+    const head = document.createElement("div");
+    head.className = "emb-colour__head";
+    const name = document.createElement("span");
+    name.className = "emb-colour__name";
+    head.append(Object.assign(document.createElement("span"), { textContent: shown }), name);
+    const grid = document.createElement("div");
+    grid.className = "emb-colour__grid";
+    grid.setAttribute("role", "radiogroup");
+    grid.ariaLabel = shown;
+    for (const [n, hex] of COLOURS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.title = b.ariaLabel = n;
+      b.setAttribute("role", "radio");
+      b.dataset.hex = hex;
+      b.style.background = hex;
+      b.addEventListener("click", () => { cycling = false; pickColour(label, hex); });
+      grid.append(b);
+    }
+    row.append(head, grid);
+    colours.append(row);
+    swatchRows[label] = { row, name, grid };
+  }
+  // keep the ticks on the colours in use, and only rows the piece has
+  const showColours = () => {
+    for (const [label, { row, name, grid }] of Object.entries(swatchRows)) {
+      const c = colourOf(label);
+      row.hidden = !c;
+      if (!c) continue;
+      const hex = rgbHex(c);
+      name.textContent = (COLOURS.find(([, h]) => h === hex) || [""])[0];
+      for (const b of grid.children) b.setAttribute("aria-checked", b.dataset.hex === hex);
+    }
+  };
+
   /* ---------- the loop: grow, hold, change colour, grow again ---------- */
   // the tool's Play (Grow on the core brand): first in its last row of buttons
   const playBtn = () => $(".mode-rail__tool-controls .specimen-tree__actions:not(.specimen-tree__actions--export) .btn");
@@ -170,6 +222,7 @@
   const tick = () => {
     if (!ready()) return;
     frame();
+    showColours();
     if (paused) return;
     if (phase === "start") {
       own = { bg: rgbHex(colourOf("Background")), ink: rgbHex(colourOf("Stroke Color")) };
@@ -269,7 +322,7 @@
   /* ---------- start ---------- */
   function start() {
     document.body.append(bar, show, veil);
-    $(".mode-rail__panel").prepend(hide);
+    $(".mode-rail__panel").prepend(hide, colours);
     // the tool re-renders its controls on every change: keep them trimmed,
     // the canvas the frame's shape, and a new piece starting its loop
     let lastCanvas = null;
