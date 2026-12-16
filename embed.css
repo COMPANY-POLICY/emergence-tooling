@@ -29,9 +29,11 @@ html, body, .app-shell, .app-body, .app-main { background: var(--emb-bg, #f8f5ec
 
 /* the controls: a card over the work, top right */
 .mode-rail { position: fixed !important; top: 16px !important; right: 16px !important; left: auto !important;
-  bottom: auto !important; z-index: 5; width: 280px !important; max-height: calc(100vh - 110px);
-  overflow: auto; margin: 0 !important; padding: 0 !important; }
-.mode-rail__panel { margin: 0 !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .12) !important; }
+  bottom: auto !important; z-index: 5; width: 280px !important; max-height: none !important;
+  overflow: visible !important; margin: 0 !important; padding: 0 !important; }
+/* the card scrolls itself on a short screen, so nothing square clips its shadow */
+.mode-rail__panel { margin: 0 !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .12) !important;
+  max-height: calc(100vh - 110px); overflow: auto !important; }
 body.emb-closed .mode-rail { display: none !important; }
 
 /* only the controls worth playing with: the pieces are picked from the bar
@@ -59,7 +61,7 @@ body.emb-closed .mode-rail { display: none !important; }
   font-size: 13px; color: rgba(0, 0, 0, .55); }
 .emb-colour:first-child .emb-colour__head { padding-right: 28px; }
 .emb-colour__name { color: #0f3214; }
-.emb-colour__grid { display: grid; grid-template-columns: repeat(8, 22px); justify-content: space-between; row-gap: 8px; }
+.emb-colour__grid { display: flex; flex-wrap: wrap; gap: 8px 12px; }
 .emb-colour__grid button { width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer;
   border: 1px solid rgba(0, 0, 0, .14); transition: transform .12s ease; }
 .emb-colour__grid button:hover { transform: scale(1.12); }

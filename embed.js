@@ -536,13 +536,12 @@
   };
   veil.addEventListener("transitionend", () => { if (veil.style.opacity === "0") veil.style.display = "none"; });
 
-  // the colours at the top of the card, every option showing: the tool's
+  // the colours at the top of the card: only the ones the pieces use (their
+  // own inks and background, and the rounds' greens and golds). The tool's
   // own colour pickers are hidden and these set them
   const COLOURS = [
-    ["White", "#ffffff"], ["Cream", "#f8f5ec"], ["Pale Green", "#ebfadc"], ["Pale Brown", "#fcebd7"],
-    ["Light Gold", "#e5da8e"], ["Gold", "#c0b663"], ["Light Green", "#509137"], ["Light Brown", "#8a6b4b"],
-    ["Mid Green", "#195519"], ["Mid Brown", "#513727"], ["Text Green", "#0f3214"], ["Text Brown", "#371e14"],
-    ["Dark Green", "#00280e"], ["Light Gray", "#a6a6a6"], ["Dark Gray", "#595959"], ["Black", "#000000"],
+    ["Cream", "#f8f5ec"], ["Light Gold", "#e5da8e"], ["Gold", "#c0b663"],
+    ["Mid Green", "#195519"], ["Text Green", "#0f3214"], ["Dark Green", "#00280e"],
   ];
   const colours = document.createElement("div");
   colours.id = "embColours";
