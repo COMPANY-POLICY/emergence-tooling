@@ -11,19 +11,26 @@
 //    there
 (() => {
   /* ---------- the stamp in browsers without canvas filters ---------- */
-  // The Stamp pass fattens the lines by blurring them and cutting the blur at
-  // a level. Where the browser can't filter a canvas (Safari), the tool falls
-  // back to ctx.filter = "blur(…px)", which such a browser ignores, so the
-  // lines came out thin and clean. Here that blur is done by hand: the
-  // drawing is made on a spare canvas, its alpha blurred (three box blurs,
-  // close to a Gaussian), and the result drawn where it was going.
+  // The Stamp pass fattens the lines into ink: it blurs them and cuts the
+  // blur at a level, a few times over. The tool does that with an SVG filter
+  // on a canvas (ctx.filter = "url(#…)") or, where that isn't to be had, with
+  // ctx.filter = "blur(…px)" and its own cut. Safari has no canvas filters at
+  // all, so there the blur did nothing and the lines came out thin and clean.
+  // Here the canvas gets filters: the SVG filter is run on the GPU (WebGL),
+  // so Safari takes the same path as Chrome at much the same speed; without
+  // WebGL, a blur done by hand serves the tool's other path.
   // ?canvasblur=js uses this even where the browser has filters, to test it.
   const P2D = CanvasRenderingContext2D.prototype;
   const hasFilter = (() => {
-    if (!("filter" in P2D)) return false;
-    const g = document.createElement("canvas").getContext("2d");
-    g.filter = "blur(1px)";
-    return g.filter === "blur(1px)";
+    // a dot blurred: does any of it reach the next pixel?
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 5;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.filter = "blur(1px)";
+      g.fillRect(2, 2, 1, 1);
+      return g.getImageData(1, 2, 1, 1).data[3] > 0;
+    } catch { return false; }
   })();
   if (!hasFilter || new URLSearchParams(location.search).get("canvasblur") === "js") {
     const filters = new WeakMap();
@@ -33,56 +40,255 @@
       set(v) { filters.set(this, String(v)); },
     });
     const drawImage = P2D.drawImage;
-    let spare = null;
-    // the widths of three box blurs that together come close to a Gaussian
-    const boxes = (sigma) => {
-      const ideal = Math.sqrt(12 * sigma * sigma / 3 + 1);
-      let lo = Math.floor(ideal); if (lo % 2 === 0) lo--;
-      const m = Math.round((12 * sigma * sigma - 3 * lo * lo - 12 * lo - 9) / (-4 * lo - 4));
-      return [0, 1, 2].map((i) => ((i < m ? lo : lo + 2) - 1) / 2);
+
+    /* the SVG filter, on the GPU */
+    // The tool's filters are a chain of Gaussian blurs, each followed by a cut
+    // on the alpha (feFuncA, linear), and end by filling what's left with one
+    // colour (feFlood + feComposite in). Each blur is two passes, across then
+    // down; the cut rides on the second.
+    const GL = (() => {
+      const cv = document.createElement("canvas");
+      const gl = cv.getContext("webgl", { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
+      if (!gl) return null;
+      const sh = (type, src) => {
+        const o = gl.createShader(type);
+        gl.shaderSource(o, src);
+        gl.compileShader(o);
+        if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
+        return o;
+      };
+      const prog = (frag) => {
+        const p = gl.createProgram();
+        gl.attachShader(p, sh(gl.VERTEX_SHADER,
+          "attribute vec2 p; varying vec2 uv; void main(){ uv = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }"));
+        gl.attachShader(p, sh(gl.FRAGMENT_SHADER, "precision highp float; varying vec2 uv;" + frag));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+        const u = {};
+        for (const n of ["t", "src", "dir", "sigma", "cut", "flood", "useFlood"]) u[n] = gl.getUniformLocation(p, n);
+        return { p, u };
+      };
+      try {
+        // the blur: alpha only, clear beyond the edges (as SVG's blur is)
+        const blur = prog(`
+          uniform sampler2D t; uniform vec2 dir; uniform float sigma; uniform vec2 cut;
+          void main(){
+            float sum = 0.0, wsum = 0.0;
+            float r = ceil(sigma * 3.0);
+            for (int k = 0; k <= 192; k++) {
+              float i = float(k) - r;
+              if (i > r) break;
+              float w = exp(-i * i / (2.0 * sigma * sigma));
+              vec2 q = uv + dir * i;
+              float a = (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) ? 0.0 : texture2D(t, q).a;
+              sum += a * w; wsum += w;
+            }
+            float a = sum / wsum;
+            if (cut.x != 0.0) a = clamp(cut.x * a + cut.y, 0.0, 1.0);
+            gl_FragColor = vec4(a);
+          }`);
+        // a cut alone (a stage with no blur)
+        const only = prog(`
+          uniform sampler2D t; uniform vec2 cut;
+          void main(){ gl_FragColor = vec4(clamp(cut.x * texture2D(t, uv).a + cut.y, 0.0, 1.0)); }`);
+        // the end: the colour, or the drawing's own where there's no flood
+        const fin = prog(`
+          uniform sampler2D t; uniform sampler2D src; uniform vec3 flood; uniform float useFlood;
+          void main(){
+            float a = texture2D(t, uv).a;
+            vec4 s = texture2D(src, uv);
+            vec3 c = useFlood > 0.5 ? flood : (s.a > 0.0 ? s.rgb : vec3(0.0));
+            gl_FragColor = vec4(c * a, a);
+          }`);
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        const tex = () => {
+          const t = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST],
+            [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+          return t;
+        };
+        const src = tex(), ping = [tex(), tex()];
+        const fbs = ping.map((t) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); return f; });
+        let W = 0, H = 0;
+        const size = (w, h) => {
+          if (w === W && h === H) return;
+          W = cv.width = w; H = cv.height = h;
+          ping.forEach((t, i) => {
+            gl.bindTexture(gl.TEXTURE_2D, t);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fbs[i]);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+          });
+        };
+        const use = ({ p }, into) => {
+          gl.useProgram(p);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+          gl.viewport(0, 0, W, H);
+          const loc = gl.getAttribLocation(p, "p");
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+        };
+        const read = (u, t, unit = 0) => {
+          gl.activeTexture(gl.TEXTURE0 + unit);
+          gl.bindTexture(gl.TEXTURE_2D, t);
+          gl.uniform1i(u, unit);
+        };
+        const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        // run the chain on an image (a canvas); the result is the GL canvas
+        return (img, steps, flood) => {
+          const w = img.width, h = img.height;
+          if (!w || !h || w > max || h > max) return null;
+          size(w, h);
+          gl.disable(gl.BLEND);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, src);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+          let from = src, n = 0;
+          for (const st of steps) {
+            const cut = st.cut || [0, 0];
+            if (st.blur > 0) {
+              const sg = Math.min(st.blur, 32); // the shader reaches 3 sigma, 96 pixels
+              use(blur, fbs[n % 2]);
+              read(blur.u.t, from);
+              gl.uniform1f(blur.u.sigma, sg);
+              gl.uniform2f(blur.u.dir, 1 / w, 0);
+              gl.uniform2f(blur.u.cut, 0, 0);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+              from = ping[n++ % 2];
+              use(blur, fbs[n % 2]);
+              read(blur.u.t, from);
+              gl.uniform2f(blur.u.dir, 0, 1 / h);
+              gl.uniform2f(blur.u.cut, cut[0], cut[1]);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+              from = ping[n++ % 2];
+            } else if (st.cut) {
+              use(only, fbs[n % 2]);
+              read(only.u.t, from);
+              gl.uniform2f(only.u.cut, cut[0], cut[1]);
+              gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+              from = ping[n++ % 2];
+            }
+          }
+          use(fin, null);
+          read(fin.u.t, from, 0);
+          read(fin.u.src, src, 1);
+          gl.uniform3f(fin.u.flood, ...(flood || [0, 0, 0]));
+          gl.uniform1f(fin.u.useFlood, flood ? 1 : 0);
+          gl.clearColor(0, 0, 0, 0);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          return cv;
+        };
+      } catch { return null; }
+    })();
+    // the filter's steps, read from its SVG
+    const colour = (c) => {
+      const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      g.fillStyle = c;
+      g.fillRect(0, 0, 1, 1);
+      const d = g.getImageData(0, 0, 1, 1).data;
+      return [d[0] / 255, d[1] / 255, d[2] / 255];
     };
-    // one box blur of radius r along rows (step 1) or columns (step w)
-    const pass = (src, dst, w, h, r, along) => {
+    const chain = (id) => {
+      const f = document.getElementById(id);
+      if (!f) return null;
+      const steps = [];
+      let flood = null;
+      for (const el of f.children) {
+        const tag = el.localName;
+        if (tag === "feGaussianBlur") steps.push({ blur: +el.getAttribute("stdDeviation") || 0 });
+        else if (tag === "feComponentTransfer") {
+          const fa = el.querySelector("feFuncA");
+          const cut = fa && fa.getAttribute("type") === "linear"
+            ? [+(fa.getAttribute("slope") ?? 1), +(fa.getAttribute("intercept") ?? 0)] : null;
+          const last = steps[steps.length - 1];
+          if (last && !last.cut && last.blur > 0) last.cut = cut;
+          else steps.push({ blur: 0, cut });
+        } else if (tag === "feFlood") flood = colour(el.getAttribute("flood-color") || "#000");
+      }
+      return { steps, flood };
+    };
+    let spare = null;
+    const blurred = new Map(); // the last few blurs, by what was blurred
+    // one Gaussian blur pass along rows (step 1) or columns (step w); the
+    // edges fade to clear, as the browser's own blur does
+    const kernels = new Map();
+    const pass = (src, dst, w, h, sigma, along) => {
+      let K = kernels.get(sigma);
+      if (!K) {
+        const R = Math.ceil(sigma * 3);
+        K = new Float32Array(R * 2 + 1);
+        let t = 0;
+        for (let i = -R; i <= R; i++) t += (K[i + R] = Math.exp(-i * i / (2 * sigma * sigma)));
+        for (let i = 0; i < K.length; i++) K[i] /= t;
+        kernels.set(sigma, K);
+      }
+      const R = (K.length - 1) / 2;
       const [n, lines, step, gap] = along ? [w, h, 1, w] : [h, w, w, 1];
-      const k = 1 / (r + r + 1);
       for (let l = 0; l < lines; l++) {
-        const o = l * gap, first = src[o];
-        let sum = (r + 1) * first;
-        for (let j = 0; j < r; j++) sum += src[o + Math.min(j, n - 1) * step];
+        const o = l * gap;
         for (let i = 0; i < n; i++) {
-          sum += src[o + Math.min(i + r, n - 1) * step] - (i - r - 1 >= 0 ? src[o + (i - r - 1) * step] : first);
-          dst[o + i * step] = sum * k;
+          let sum = 0;
+          for (let j = Math.max(-R, -i), hi = Math.min(R, n - 1 - i); j <= hi; j++) sum += src[o + (i + j) * step] * K[j + R];
+          dst[o + i * step] = sum;
         }
       }
     };
     P2D.drawImage = function (...args) {
-      const m = /^blur\(([\d.]+)px\)$/.exec(filters.get(this) || "");
+      const f = filters.get(this) || "";
+      const u = GL && /^url\(#([^)]+)\)$/.exec(f);
+      if (u) {
+        const ch = chain(u[1]);
+        const out = ch && GL(args[0], ch.steps, ch.flood);
+        if (out) return drawImage.call(this, out, ...args.slice(1));
+        return drawImage.apply(this, args);
+      }
+      const m = /^blur\(([\d.]+)px\)$/.exec(f);
       const sigma = m ? +m[1] : 0;
       if (!(sigma > 0.3)) return drawImage.apply(this, args);
-      // a wide blur is done on a smaller copy: the same look, far less work
-      const c = this.canvas, s = Math.max(1, Math.min(4, Math.floor(sigma / 2)));
+      // a wide blur is done on a half-size copy: the same look (the halving
+      // and doubling blur a little themselves, so the blur here is that much
+      // less), a quarter of the work
+      const c = this.canvas, s = sigma >= 4 ? 2 : 1;
+      const sig = Math.round(Math.sqrt(Math.max(0.01, (sigma / s) ** 2 - (s > 1 ? 0.25 : 0))) * 100) / 100;
       const w = Math.ceil(c.width / s), h = Math.ceil(c.height / s);
       spare = spare || document.createElement("canvas");
       if (spare.width !== w || spare.height !== h) { spare.width = w; spare.height = h; }
       const g = spare.getContext("2d", { willReadFrequently: true });
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, w, h);
+      g.imageSmoothingQuality = "high";
       g.setTransform(new DOMMatrix().scale(1 / s).multiply(this.getTransform()));
       drawImage.apply(g, args);
       g.setTransform(1, 0, 0, 1, 0, 0);
       const img = g.getImageData(0, 0, w, h), px = img.data;
-      let a = new Float32Array(w * h), b = new Float32Array(w * h);
-      for (let i = 0; i < a.length; i++) a[i] = px[i * 4 + 3];
-      for (const r of boxes(sigma / s)) {
-        if (r < 1) continue;
-        pass(a, b, w, h, r, true);
-        pass(b, a, w, h, r, false);
+      // the tool stamps the same drawing more than once (to grow through,
+      // then when it's done): a drawing already blurred is taken as it was
+      let hash = 2166136261;
+      for (let i = 3; i < px.length; i += 4) hash = Math.imul(hash ^ px[i], 16777619);
+      const key = `${sigma}|${w}x${h}|${hash}`;
+      let out = blurred.get(key);
+      if (!out) {
+        const a = new Float32Array(w * h), b = new Float32Array(w * h);
+        for (let i = 0; i < a.length; i++) a[i] = px[i * 4 + 3];
+        pass(a, b, w, h, sig, true);
+        pass(b, a, w, h, sig, false);
+        for (let i = 0; i < a.length; i++) px[i * 4 + 3] = a[i];
+        out = document.createElement("canvas");
+        out.width = w; out.height = h;
+        out.getContext("2d").putImageData(img, 0, 0);
+        blurred.set(key, out);
+        if (blurred.size > 6) blurred.delete(blurred.keys().next().value);
       }
-      for (let i = 0; i < a.length; i++) px[i * 4 + 3] = a[i];
-      g.putImageData(img, 0, 0);
       this.save();
       this.setTransform(1, 0, 0, 1, 0, 0);
-      drawImage.call(this, spare, 0, 0, w, h, 0, 0, w * s, h * s);
+      drawImage.call(this, out, 0, 0, w, h, 0, 0, w * s, h * s);
       this.restore();
     };
   }
@@ -313,7 +519,12 @@
   // the tool's Play (Grow on the core brand): first in its last row of buttons
   const playBtn = () => $(".mode-rail__tool-controls .specimen-tree__actions:not(.specimen-tree__actions--export) .btn");
   const growing = () => playBtn()?.classList.contains("is-active");
-  let round = 0, phase = "start", heldSince = 0, token = 0;
+  let round = 0, phase = "start", heldSince = 0, token = 0, startedAt = performance.now();
+  const restart = () => { phase = "start"; startedAt = performance.now(); };
+  const fitted = () => {
+    const c = $(CANVAS);
+    return !sizing && c && Math.abs(c.width / c.height - innerWidth / innerHeight) < 0.02;
+  };
   const grow = () => {
     const b = playBtn();
     if (b && !growing()) b.click();
@@ -330,6 +541,10 @@
     showColours();
     if (paused) return;
     if (phase === "start") {
+      // a new piece starts square and is then sized to the window, which
+      // restarts its drawing: grow once it has the window's shape (or has
+      // had long enough to take it)
+      if (!fitted() && performance.now() - startedAt < 2000) { fit(); return; }
       own = { bg: rgbHex(colourOf("Background")), ink: rgbHex(colourOf("Stroke Color")) };
       round = 0;
       grow();
@@ -436,7 +651,7 @@
     new MutationObserver(() => {
       trim();
       const c = $(CANVAS);
-      if (c && c !== lastCanvas) { lastCanvas = c; phase = "start"; fit(); }
+      if (c && c !== lastCanvas) { lastCanvas = c; restart(); fit(); }
     }).observe($(".app-shell"), { childList: true, subtree: true });
     // hand-picked colours stay
     document.addEventListener("click", (e) => {
@@ -449,7 +664,7 @@
     // a new window shape: redrawn to it, growing again from the start
     addEventListener("resize", () => {
       clearTimeout(fit.t);
-      fit.t = setTimeout(() => { fit(); phase = "start"; }, 300);
+      fit.t = setTimeout(() => { fit(); restart(); }, 300);
     });
     setInterval(tick, 100);
   }
