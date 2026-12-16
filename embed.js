@@ -317,13 +317,15 @@
       let slope = +last.getAttribute("slope");
       if (last.dataset.smooth && String(slope) === last.dataset.smooth.split(",")[0]) slope = +last.dataset.slope;
       const intercept = +last.getAttribute("intercept");
-      const mid = (0.5 - intercept) / slope;
+      const ours = last.dataset.smooth && String(intercept) === last.dataset.smooth.split(",")[1];
+      const mid = ours ? +last.dataset.mid : (0.5 - intercept) / slope;
       // across a blurred edge alpha climbs 1/(√(2π)σ) a pixel; reach 0 to 1
       // over one shown pixel, which is `scale` of the stamp's own pixels
       const soft = Math.min(slope, Math.max(2, Math.sqrt(2 * Math.PI) * sigma / Math.max(scale, 0.5)));
       last.setAttribute("slope", soft);
       last.setAttribute("intercept", 0.5 - soft * mid);
       last.dataset.slope = slope;
+      last.dataset.mid = mid;
       last.dataset.smooth = `${last.getAttribute("slope")},${last.getAttribute("intercept")}`;
     }
   };
