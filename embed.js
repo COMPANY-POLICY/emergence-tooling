@@ -293,6 +293,44 @@
     };
   }
 
+  /* ---------- smooth edges on the stamp ---------- */
+  // The stamp's last step turns its blurred ink back into solid ink with a
+  // near-infinite contrast (slope 30000), so every edge pixel is all ink or all
+  // paper and the lines stair-step. Lower that last contrast so the edge fades
+  // over about one screen pixel, around the same 50% midpoint, so the lines
+  // keep their weight. The softness follows the last blur and the size the
+  // stamp is drawn at. This runs in every browser: Chrome reads the filter
+  // itself, and the stand-in above reads the same element.
+  const smooth = () => {
+    for (const f of document.querySelectorAll('filter[id^="stamp-ink"]')) {
+      const steps = [...f.children];
+      const last = steps.map((n) => n.querySelector?.("feFuncA")).filter(Boolean).pop();
+      if (!last) continue;
+      const set = `${last.getAttribute("slope")},${last.getAttribute("intercept")}`;
+      if (last.dataset.smooth === set) continue;
+      const blur = steps.filter((n) => n.tagName === "feGaussianBlur").pop();
+      const sigma = +blur?.getAttribute("stdDeviation") || 3;
+      const shown = document.querySelector(".app-main canvas");
+      const scale = shown && +f.getAttribute("width") ? +f.getAttribute("width") / shown.width : 1;
+      // React may set just one of the two again: if the slope is still ours,
+      // the tool's own is the one we took over
+      let slope = +last.getAttribute("slope");
+      if (last.dataset.smooth && String(slope) === last.dataset.smooth.split(",")[0]) slope = +last.dataset.slope;
+      const intercept = +last.getAttribute("intercept");
+      const mid = (0.5 - intercept) / slope;
+      // across a blurred edge alpha climbs 1/(√(2π)σ) a pixel; reach 0 to 1
+      // over one shown pixel, which is `scale` of the stamp's own pixels
+      const soft = Math.min(slope, Math.max(2, Math.sqrt(2 * Math.PI) * sigma / Math.max(scale, 0.5)));
+      last.setAttribute("slope", soft);
+      last.setAttribute("intercept", 0.5 - soft * mid);
+      last.dataset.slope = slope;
+      last.dataset.smooth = `${last.getAttribute("slope")},${last.getAttribute("intercept")}`;
+    }
+  };
+  new MutationObserver(smooth).observe(document.documentElement, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ["slope", "intercept", "stdDeviation", "width"],
+  });
+
   /* ---------- pause: a clock the page can stop ---------- */
   // The tool animates with requestAnimationFrame and times each step from the
   // time it is handed. Here that time leaves out the paused stretches, and
