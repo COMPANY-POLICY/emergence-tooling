@@ -33,13 +33,18 @@ html, body, .app-shell, .app-body, .app-main { background: var(--emb-bg, #f8f5ec
   overflow: visible !important; margin: 0 !important; padding: 0 !important; }
 /* the card scrolls itself on a short screen, so nothing square clips its shadow */
 .mode-rail__panel { margin: 0 !important; box-shadow: 0 6px 20px rgba(0, 0, 0, .12) !important;
-  max-height: calc(100vh - 110px); overflow: auto !important; }
+  max-height: calc(100vh - 110px); overflow: auto !important; flex: none !important; }
+/* the card is as tall as its controls: the tool's flex layout would squeeze
+   them and leave the last few scrolled out of sight */
+.mode-rail { height: auto !important; align-self: flex-start !important; }
+.mode-rail__tool-controls, .mode-rail__tool-controls > * { flex: none !important; min-height: auto !important; }
 body.emb-closed .mode-rail { display: none !important; }
 
 /* only the controls worth playing with: the pieces are picked from the bar
    below, and the canvas, uploads, export and play buttons are the embed's */
 .mode-rail__panel > .mode-rail__group,
 .emb-off { display: none !important; }
+.emb-untitled > .specimen-tree__group-title { display: none !important; }
 
 /* close (in the card) and open (in its place) */
 #embHide { position: absolute; top: 12px; right: 10px; z-index: 1; width: 24px; height: 24px; padding: 0;

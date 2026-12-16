@@ -22,10 +22,16 @@ for f in $(grep -o 'new URL("[^"]*",import\.meta\.url)' $JS | sed 's/new URL("//
   curl -fsS "$SRC/assets/$f" -o "assets/$f"
 done
 
+# four controls on every vertical: the tool lists only some of each piece's
+# sliders, so add Stamp and Line Breaks where it shows just Seed and Line
+# Weight, and Stamp where it adds Node Size (the map gets its View back in
+# embed.js instead)
+perl -pi -e 's/=\["seed","lineWidth"\]/=["seed","lineWidth","stamp","cutout"]/g; s/=\["seed","lineWidth","nodeSize"\]/=["seed","lineWidth","nodeSize","stamp"]/g' $JS
+
 # the embed styles and script, added just before </head> and </body>, with a
 # version on the links so browsers fetch the new embed files after a change
 V=$(date +%Y%m%d%H%M)
-perl -pe "s#</head>#  <link rel=\"stylesheet\" href=\"embed.css?v=$V\" />\\n  </head>#; s#</body>#  <script src=\"embed.js?v=$V\"></script>\\n  </body>#" tool.html > index.html
+perl -pe "s#(\./assets/[^\"]*\.js)#\$1?v=$V#; s#</head>#  <link rel=\"stylesheet\" href=\"embed.css?v=$V\" />\\n  </head>#; s#</body>#  <script src=\"embed.js?v=$V\"></script>\\n  </body>#" tool.html > index.html
 rm tool.html
 
 echo "Synced from $SRC ($(ls assets | tr '\n' ' '))"

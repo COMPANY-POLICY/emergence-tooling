@@ -438,13 +438,16 @@
   const trim = () => {
     for (const g of $$(".mode-rail__tool-controls > *")) {
       const title = $(".specimen-tree__group-title", g)?.textContent.trim();
-      // the map's search, framing and road count too
-      const off = ["Canvas", "Grow Around Image", "Location", "View"].includes(title) ||
+      // the map's search and road count too (its View stays: with Line
+      // Weight it makes the map's four controls)
+      const off = ["Canvas", "Grow Around Image", "Location"].includes(title) ||
         g.matches(".specimen-tree__actions") || /^[\d,]+ of [\d,]+ roads$/.test(g.textContent.trim()) ||
         // the colours are shown at the top of the card instead (below)
         (g.querySelector(".palette-row") &&
           [...g.children].every((k) => k.matches(".palette-row, .specimen-tree__group-title")));
       g.classList.toggle("emb-off", off);
+      // no headings in the card: the controls read on their own
+      g.classList.toggle("emb-untitled", title === "View");
     }
     // the first one left starts the card: no divider above it
     const first = $$(".mode-rail__tool-controls > :not(.emb-off)")[0];
