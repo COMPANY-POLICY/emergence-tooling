@@ -549,7 +549,7 @@
   const colours = document.createElement("div");
   colours.id = "embColours";
   const swatchRows = {};
-  for (const [label, shown] of [["Stroke Color", "Stroke Color"], ["Background", "Background"]]) {
+  for (const [label, shown] of [["Stroke Color", "Stroke"], ["Background", "Background"]]) {
     const row = document.createElement("div");
     row.className = "emb-colour";
     const head = document.createElement("div");
