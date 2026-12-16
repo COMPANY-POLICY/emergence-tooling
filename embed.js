@@ -293,6 +293,36 @@
     };
   }
 
+  /* ---------- the verticals drawn at the size they are shown ---------- */
+  // Each vertical draws at a fixed working size (about 680 by 580, reshaped to
+  // the canvas) times the screen's pixel ratio, and the page stretches that to
+  // fill the window, so on a big window it is blown up and soft. The tool
+  // reads the pixel ratio every time it draws and scales its drawing by it,
+  // so report the ratio that makes the canvas as many pixels as it is shown
+  // at: the piece looks the same, only sharper.
+  const ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio") ||
+    Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio");
+  const screenRatio = () => (ratio?.get ? ratio.get.call(window) : 1) || 1;
+  let stretch = 1, measured = 0;
+  const measureStretch = () => {
+    const c = document.querySelector(".app-main canvas");
+    const work = c && parseFloat(c.style.getPropertyValue("--canvas-ar-w"));
+    const shown = c && c.getBoundingClientRect().width;
+    // only ever up, and not past twice the working size
+    stretch = work > 0 && shown > 0 ? Math.min(2, Math.max(1, shown / work)) : 1;
+    if (stretch < 1.05) stretch = 1;
+  };
+  if (ratio?.get && !/[?&]sharp=0\b/.test(location.search)) {
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      get() {
+        const t = performance.now();
+        if (t - measured > 250) { measured = t; measureStretch(); }
+        return screenRatio() * stretch;
+      },
+    });
+  }
+
   /* ---------- smooth edges on the stamp ---------- */
   // The stamp's last step turns its blurred ink back into solid ink with a
   // near-infinite contrast (slope 30000), so every edge pixel is all ink or all
@@ -485,7 +515,7 @@
     if (!r || (rgbHex(colourOf("Background")) === r.bg.toLowerCase() &&
         rgbHex(colourOf("Stroke Color")) === r.ink.toLowerCase())) return then();
     const c = $(CANVAS);
-    const dpr = devicePixelRatio || 1;
+    const dpr = screenRatio();
     veil.width = Math.round(innerWidth * dpr);
     veil.height = Math.round(innerHeight * dpr);
     const g = veil.getContext("2d");
