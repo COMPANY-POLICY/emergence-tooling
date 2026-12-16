@@ -10,6 +10,83 @@
 //  - pause really pauses: the growth stops where it is and carries on from
 //    there
 (() => {
+  /* ---------- the stamp in browsers without canvas filters ---------- */
+  // The Stamp pass fattens the lines by blurring them and cutting the blur at
+  // a level. Where the browser can't filter a canvas (Safari), the tool falls
+  // back to ctx.filter = "blur(…px)", which such a browser ignores, so the
+  // lines came out thin and clean. Here that blur is done by hand: the
+  // drawing is made on a spare canvas, its alpha blurred (three box blurs,
+  // close to a Gaussian), and the result drawn where it was going.
+  // ?canvasblur=js uses this even where the browser has filters, to test it.
+  const P2D = CanvasRenderingContext2D.prototype;
+  const hasFilter = (() => {
+    if (!("filter" in P2D)) return false;
+    const g = document.createElement("canvas").getContext("2d");
+    g.filter = "blur(1px)";
+    return g.filter === "blur(1px)";
+  })();
+  if (!hasFilter || new URLSearchParams(location.search).get("canvasblur") === "js") {
+    const filters = new WeakMap();
+    Object.defineProperty(P2D, "filter", {
+      configurable: true,
+      get() { return filters.get(this) || "none"; },
+      set(v) { filters.set(this, String(v)); },
+    });
+    const drawImage = P2D.drawImage;
+    let spare = null;
+    // the widths of three box blurs that together come close to a Gaussian
+    const boxes = (sigma) => {
+      const ideal = Math.sqrt(12 * sigma * sigma / 3 + 1);
+      let lo = Math.floor(ideal); if (lo % 2 === 0) lo--;
+      const m = Math.round((12 * sigma * sigma - 3 * lo * lo - 12 * lo - 9) / (-4 * lo - 4));
+      return [0, 1, 2].map((i) => ((i < m ? lo : lo + 2) - 1) / 2);
+    };
+    // one box blur of radius r along rows (step 1) or columns (step w)
+    const pass = (src, dst, w, h, r, along) => {
+      const [n, lines, step, gap] = along ? [w, h, 1, w] : [h, w, w, 1];
+      const k = 1 / (r + r + 1);
+      for (let l = 0; l < lines; l++) {
+        const o = l * gap, first = src[o];
+        let sum = (r + 1) * first;
+        for (let j = 0; j < r; j++) sum += src[o + Math.min(j, n - 1) * step];
+        for (let i = 0; i < n; i++) {
+          sum += src[o + Math.min(i + r, n - 1) * step] - (i - r - 1 >= 0 ? src[o + (i - r - 1) * step] : first);
+          dst[o + i * step] = sum * k;
+        }
+      }
+    };
+    P2D.drawImage = function (...args) {
+      const m = /^blur\(([\d.]+)px\)$/.exec(filters.get(this) || "");
+      const sigma = m ? +m[1] : 0;
+      if (!(sigma > 0.3)) return drawImage.apply(this, args);
+      // a wide blur is done on a smaller copy: the same look, far less work
+      const c = this.canvas, s = Math.max(1, Math.min(4, Math.floor(sigma / 2)));
+      const w = Math.ceil(c.width / s), h = Math.ceil(c.height / s);
+      spare = spare || document.createElement("canvas");
+      if (spare.width !== w || spare.height !== h) { spare.width = w; spare.height = h; }
+      const g = spare.getContext("2d", { willReadFrequently: true });
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, w, h);
+      g.setTransform(new DOMMatrix().scale(1 / s).multiply(this.getTransform()));
+      drawImage.apply(g, args);
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      const img = g.getImageData(0, 0, w, h), px = img.data;
+      let a = new Float32Array(w * h), b = new Float32Array(w * h);
+      for (let i = 0; i < a.length; i++) a[i] = px[i * 4 + 3];
+      for (const r of boxes(sigma / s)) {
+        if (r < 1) continue;
+        pass(a, b, w, h, r, true);
+        pass(b, a, w, h, r, false);
+      }
+      for (let i = 0; i < a.length; i++) px[i * 4 + 3] = a[i];
+      g.putImageData(img, 0, 0);
+      this.save();
+      this.setTransform(1, 0, 0, 1, 0, 0);
+      drawImage.call(this, spare, 0, 0, w, h, 0, 0, w * s, h * s);
+      this.restore();
+    };
+  }
+
   /* ---------- pause: a clock the page can stop ---------- */
   // The tool animates with requestAnimationFrame and times each step from the
   // time it is handed. Here that time leaves out the paused stretches, and
