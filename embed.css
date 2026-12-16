@@ -59,7 +59,7 @@ body.emb-closed .mode-rail { display: none !important; }
 
 /* the colours, at the top of the card with every option showing */
 .mode-rail__tool-controls .palette-row { display: none !important; }
-#embColours { display: flex; flex-direction: column; gap: 14px; padding-bottom: 14px; margin-bottom: 14px;
+#embColours { display: flex; flex-direction: column; gap: 14px; padding-bottom: 14px; margin-bottom: 0;
   border-bottom: 1px solid rgba(0, 0, 0, .1); }
 .emb-colour[hidden] { display: none; }
 .emb-colour__head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px;
@@ -105,14 +105,50 @@ body.emb-closed #embShow { display: block; }
 
 /* fits any width: the bar's buttons shrink to share the screen instead of
    scrolling, and the card and its margins tighten on a small screen */
-#embSwitch { max-width: none; overflow: visible;
-  /* ten buttons share what's left of the screen after the bar's own edges */
-  --b: min(44px, calc((100vw - 103px) / 10)); }
+/* ten buttons share what's left of the screen after the bar's own edges;
+   --bar is how much of the bottom the bar takes, with its margin */
+:root { --b: min(44px, calc((100vw - 103px) / 10)); --bar: calc(var(--b) + 30px); --edge: 16px; }
+#embSwitch { max-width: none; overflow: visible; }
 #embSwitch button { width: var(--b); height: var(--b); }
-.mode-rail { width: min(280px, calc(100vw - 24px)) !important; }
+.mode-rail { width: min(248px, calc(100vw - 24px)) !important; }
 @media (max-width: 640px) {
   .mode-rail, #embShow { top: 12px !important; right: 12px !important; }
-  #embSwitch { bottom: 12px; gap: 4px; padding: 4px; border-radius: 12px;
-    --b: min(44px, calc((100vw - 79px) / 10)); }
+  :root { --b: min(44px, calc((100vw - 79px) / 10)); --bar: calc(var(--b) + 22px); --edge: 12px; }
+  #embSwitch { bottom: 12px; gap: 4px; padding: 4px; border-radius: 12px; }
   #embSwitch button { border-radius: 7px; }
+}
+
+/* the card never runs under the bar: it stops a gap above it and scrolls */
+.mode-rail__panel { max-height: calc(100vh - var(--edge) - var(--bar) - 10px) !important;
+  overflow: hidden auto !important; }
+/* a compact card: each slider on one line (name, track, value), without the
+   step arrows; smaller swatches */
+.mode-rail .tool-param-row:has(> .tool-param-row__header) {
+  display: grid !important; grid-template-columns: 74px 1fr 42px; align-items: center; column-gap: 8px;
+  min-height: 0 !important; padding: 0 !important; }
+.mode-rail .tool-param-row > .tool-param-row__header,
+.mode-rail .tool-param-row > .tool-param-row__track { display: contents !important; }
+.mode-rail .tool-param-row__label { grid-column: 1; font-size: 12px !important; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.mode-rail .tool-param-row__track > input[type="range"] { grid-column: 2; grid-row: 1; width: 100% !important;
+  min-width: 0; margin: 0 !important; }
+.mode-rail .tool-param-row__value-wrap { grid-column: 3; grid-row: 1; justify-self: end; font-size: 12px !important; }
+.mode-rail .tool-param-row__value { font-size: 12px !important; text-align: right; }
+.mode-rail .param-step { display: none !important; }
+.mode-rail .specimen-tree__sliders { gap: 12px !important; }
+.mode-rail__panel { padding: 12px !important; gap: 12px !important; }
+#embHide { top: 7px; right: 6px; }
+#embColours { gap: 10px; padding-bottom: 12px; }
+.emb-colour__head { margin-bottom: 6px; font-size: 12px; }
+.emb-colour__grid { gap: 6px 10px; }
+.emb-colour__grid button { width: 20px; height: 20px; }
+
+/* a short screen (or a short embed): tighter still, and a thin scrollbar so
+   it shows there is more below */
+@media (max-height: 620px) {
+  .mode-rail__panel { scrollbar-width: thin; overscroll-behavior: contain; }
+  .mode-rail__panel::-webkit-scrollbar { display: block; width: 6px; background: transparent; }
+  .mode-rail__panel::-webkit-scrollbar-track { margin: 14px 0; }
+  .mode-rail__panel::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, .2); border-radius: 3px; }
+  .mode-rail .specimen-tree__sliders { gap: 8px !important; }
 }
