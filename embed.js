@@ -585,7 +585,7 @@
     b.type = "button";
     b.title = b.ariaLabel = p.name;
     b.dataset.piece = p.id;
-    b.style.backgroundImage = `url("icons/${p.id}.jpg")`;
+    b.style.backgroundImage = `url("icons/${p.id}.jpg?v=2")`;
     b.addEventListener("click", () => open(p.id));
     buttons[p.id] = b;
     bar.append(b);
@@ -607,7 +607,7 @@
       b.style.backgroundImage = `url(${t.toDataURL()})`;
       b.dataset.icon = "cut";
     };
-    img.src = `icons/${id}.jpg`;
+    img.src = `icons/${id}.jpg?v=2`;
   };
 
   // opening a piece: the tool's own Core Brand / Verticals and vertical buttons
